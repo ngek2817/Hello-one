@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Wanna be my Valentine's darling 💘</title>
+<style>
+  :root{
+    --bg: #ffd6e0;
+    --text: #3b0d16;
+    --accent: #ff2b86;
+    --muted: #ff6f9a;
+    --toast-bg: rgba(255,255,255,0.95);
+    --toast-text: #a1004a;
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    min-height:100%;
+    margin:0;
+    font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background:var(--bg);
+    color:var(--text);
+    padding:24px;
+  }
+
+  .card{
+    width:100%;
+    max-width:540px;
+    background:transparent;
+    text-align:center;
+    padding:28px;
+    position:relative;
+  }
+
+  h2{
+    margin:0 0 12px 0;
+    font-size:1.5rem;
+  }
+
+  .controls{
+    margin-top:18px;
+    display:block;
+    gap:16px;
+    justify-content:center;
+    align-items:center;
+    position:relative; /* container for absolutely positioned buttons */
+    height:84px;
+  }
+
+  button.choice{
+    padding:12px 20px;
+    font-size:18px;
+    border:0;
+    border-radius:10px;
+    cursor:pointer;
+    color:white;
+    box-shadow:0 6px 18px rgba(0,0,0,0.08);
+    position:absolute;
+    transform-origin:50% 50%;
+    /* transitions for smooth movement and scaling */
+    transition: left 420ms cubic-bezier(.22,.9,.32,1),
+                top 420ms cubic-bezier(.22,.9,.32,1),
+                transform 420ms cubic-bezier(.22,.9,.32,1),
+                opacity 220ms ease;
+  }
+
+  button.choice:focus{
+    outline:3px solid rgba(255,255,255,0.25);
+    outline-offset:4px;
+  }
+
+  #yes{
+    background:var(--accent);
+    z-index:2;
+  }
+  #no{
+    background:#ff6666;
+    z-index:1;
+  }
+
+  /* Toast */
+  #no-toast{
+    position:absolute;
+    top:-8px;
+    left:50%;
+    transform:translateX(-50%) translateY(-6px);
+    background:var(--toast-bg);
+    color:var(--toast-text);
+    padding:6px 12px;
+    border-radius:10px;
+    font-weight:600;
+    box-shadow:0 6px 18px rgba(0,0,0,0.06);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity .25s ease, transform .25s ease;
+    z-index:10;
+  }
+  #no-toast.show{
+    opacity:1;
+    transform:translateX(-50%) translateY(0);
+  }
+
+  /* Letter revealed */
+  #letter{
+    display:none;
+    margin-top:20px;
+    color:var(--accent);
+    font-weight:600;
+    line-height:1.5;
+  }
+  #from{ display:none; margin-top:8px; font-style:italic; color:var(--muted); }
+
+  /* Respect reduced motion */
+  @media (prefers-reduced-motion: reduce){
+    button.choice { transition:none !important; }
+    #no-toast { transition:none !important; }
+  }
+
+  /* Responsiveness */
+  @media (max-width:420px){
+    h2{ font-size:1.25rem }
+    .controls{ height:96px }
+  }
+</style>
+</head>
+<body>
+  <main class="card" aria-labelledby="heading">
+    <h2 id="heading">Wanna be my Valentine's darling 💘</h2>
+
+    <div class="controls" id="controls" aria-hidden="false">
+      <button id="yes" class="choice" aria-label="Yes, I will be your valentine" type="button">Yes 💕</button>
+      <button id="no" class="choice" aria-label="No, thanks" type="button">No 😅</button>
+      <div id="no-toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <div id="letter" role="status" aria-live="polite">
+      Thank you for clicking Yes 🫶<br>
+      I just want to say I love you so much 😙
+    </div>
+    <div id="from">From, Denny</div>
+  </main>
+
+<script>
+(function(){
+  const yesBtn = document.getElementById('yes');
+  const noBtn = document.getElementById('no');
+  const controls = document.getElementById('controls');
+  const toast = document.getElementById('no-toast');
+  const letter = document.getElementById('letter');
+  const from = document.getElementById('from');
+
+  // configuration
+  let yesScale = 1;
+  const maxYesScale = 2.2;     // max visual scale of Yes button
+  const scaleStep = 0.12;      // how much Yes grows each No click
+  const moveFraction = 0.55;   // fraction of distance Yes moves toward No each click
+  const captureDistance = 10;  // px threshold to consider "covered"
+
+  // To respect user reduced motion preference
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const noMessages = ["You sure?", "Really?", "Hmm, think again 😏"];
+  let noCount = 0;
+  let captured = false;
+
+  // helper: set initial centered positions for both buttons
+  function layoutInitialPositions(){
+    const cRect = controls.getBoundingClientRect();
+    const cW = cRect.width;
+    const cH = cRect.height;
+
+    // place Yes left-of-center, No right-of-center
+    // coordinates are left/top (px) relative to controls
+    const yesX = cW * 0.35;
+    const noX  = cW * 0.65;
+    const centerY = cH / 2 - yesBtn.offsetHeight / 2;
+
+    // use left/top where button anchor is top-left; we'll adjust transform to center it visually
+    yesBtn.style.left = `${yesX}px`;
+    yesBtn.style.top  = `${centerY}px`;
+
+    noBtn.style.left = `${noX}px`;
+    noBtn.style.top  = `${centerY}px`;
+
+    // ensure transform includes translate to center by default
+    yesBtn.style.transform = `translate(0, 0) scale(${yesScale})`;
+    noBtn.style.transform = `translate(0, 0) scale(1)`;
+  }
+
+  // compute center coordinates of an element relative to controls
+  function centerOf(el){
+    const eRect = el.getBoundingClientRect();
+    const cRect = controls.getBoundingClientRect();
+    return {
+      x: eRect.left - cRect.left + eRect.width / 2,
+      y: eRect.top - cRect.top + eRect.height / 2,
+      width: eRect.width,
+      height: eRect.height
+    };
+  }
+
+  // Move yes toward no by a fraction of the vector between centers, and scale it
+  function nudgeYesTowardNo(){
+    if (captured) return;
+
+    const yesC = centerOf(yesBtn);
+    const noC = centerOf(noBtn);
+
+    const dx = noC.x - yesC.x;
+    const dy = noC.y - yesC.y;
+
+    // compute current top-left positions
+    const yesRect = yesBtn.getBoundingClientRect();
+    const controlsRect = controls.getBoundingClientRect();
+    const currentLeft = yesRect.left - controlsRect.left;
+    const currentTop  = yesRect.top - controlsRect.top;
+
+    // move by fraction
+    const moveX = dx * moveFraction;
+    const moveY = dy * moveFraction;
+    const newLeft = currentLeft + moveX;
+    const newTop  = currentTop + moveY;
+
+    yesBtn.style.left = `${newLeft}px`;
+    yesBtn.style.top  = `${newTop}px`;
+
+    // grow
+    yesScale = Math.min(maxYesScale, yesScale + scaleStep);
+    yesBtn.style.transform = `translate(0, 0) scale(${yesScale})`;
+
+    // bring Yes visually on top
+    yesBtn.style.zIndex = 3;
+    noBtn.style.zIndex = 1;
+
+    // check for capture (distance between centers small relative to no size)
+    const newYesC = centerOf(yesBtn);
+    const dist = Math.hypot(newYesC.x - noC.x, newYesC.y - noC.y);
+    const noRadius = Math.max(noC.width, noC.height) / 2;
+    if (dist < Math.max(captureDistance, noRadius * 0.25) || yesScale >= 1.9) {
+      // Snap yes to the no's center and mark captured
+      const snapLeft = (noC.x - (yesRect.width / 2));
+      const snapTop  = (noC.y - (yesRect.height / 2));
+      yesBtn.style.left = `${snapLeft}px`;
+      yesBtn.style.top  = `${snapTop}px`;
+      yesScale = Math.min(maxYesScale, Math.max(yesScale, 1.9));
+      yesBtn.style.transform = `translate(0, 0) scale(${yesScale})`;
+
+      captured = true;
+      // visually hide/disable No
+      noBtn.style.opacity = '0';
+      noBtn.style.pointerEvents = 'none';
+      noBtn.setAttribute('aria-disabled', 'true');
+    }
+  }
+
+  // show toast
+  function showToast(message){
+    toast.textContent = message;
+    toast.classList.add('show');
+    setTimeout(()=> toast.classList.remove('show'), 1000);
+  }
+
+  // Accept behavior (Yes clicked)
+  function accept(){
+    // reveal letter and hide controls
+    controls.style.display = 'none';
+    letter.style.display = 'block';
+    from.style.display = 'block';
+  }
+
+  // event bindings
+  yesBtn.addEventListener('click', accept);
+  yesBtn.addEventListener('keydown', (e)=>{
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); accept(); }
+  });
+
+  noBtn.addEventListener('click', () => {
+    if (captured) return;
+    showToast(noMessages[noCount % noMessages.length]);
+    noCount++;
+    // if reduced motion, just scale Yes and don't animate movement
+    if (reduceMotion) {
+      yesScale = Math.min(maxYesScale, yesScale + scaleStep);
+      yesBtn.style.transform = `translate(0, 0) scale(${yesScale})`;
+      // if large enough, hide no
+      if (yesScale >= 1.9) {
+        noBtn.style.opacity = '0';
+        noBtn.style.pointerEvents = 'none';
+        captured = true;
+      }
+    } else {
+      nudgeYesTowardNo();
+    }
+  });
+
+  // playful evasive behavior: move No on hover but only while not captured
+  if (!reduceMotion) {
+    noBtn.addEventListener('mouseenter', () => {
+      if (captured) return;
+      // move No slightly to a new random nearby position within controls
+      const cRect = controls.getBoundingClientRect();
+      const btnRect = noBtn.getBoundingClientRect();
+      const maxX = cRect.width - btnRect.width;
+      const maxY = cRect.height - btnRect.height;
+
+      // choose an offset away from yes center to make space
+      const yesC = centerOf(yesBtn);
+      let x = Math.random() * maxX;
+      let y = Math.random() * maxY;
+
+      // if chosen spot too close to yes, nudge it further away
+      const candidateCenterX = x + btnRect.width/2;
+      const distToYes = Math.abs(candidateCenterX - yesC.x);
+      if (distToYes < 60) {
+        // push to left or right depending on which side yes is
+        if (candidateCenterX > yesC.x) x = Math.min(maxX, yesC.x - btnRect.width - 20);
+        else x = Math.max(0, yesC.x + 20);
+      }
+
+      noBtn.style.left = `${Math.max(0, Math.min(maxX, x))}px`;
+      noBtn.style.top  = `${Math.max(0, Math.min(maxY, y))}px`;
+    });
+  }
+
+  // layout once on load and re-layout on resize
+  function onReady(){
+    layoutInitialPositions();
+  }
+  window.addEventListener('resize', () => {
+    // Only re-center if not already covering/captured
+    if (!captured) layoutInitialPositions();
+  });
+  requestAnimationFrame(onReady);
+
+})();
+</script>
+</body>
+</html>
